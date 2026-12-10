@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Constellation · find your people in this room</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root { --bg:#070B16; --navy:#0B1220; --royal:#2B4FB3; --gold:#E8C877; --coral:#FF5A4E; --mist:#B9C2D6; --line:rgba(255,255,255,.14); }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:#fff; font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif; -webkit-font-smoothing:antialiased; }
+  button { font:inherit; cursor:pointer; }
+  /* ---------- phone ---------- */
+  .ph { max-width:460px; margin:0 auto; padding:26px 20px 40px; min-height:100%;
+        background:radial-gradient(1.5px 1.5px at 14% 12%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 72% 22%,#DDE6FF 50%,transparent 51%),radial-gradient(1.5px 1.5px at 88% 64%,#FFF3CF 50%,transparent 51%),radial-gradient(1px 1px at 30% 80%,#fff 50%,transparent 51%),radial-gradient(90% 60% at 100% 0%,#1E3A8A 0%,transparent 62%),linear-gradient(160deg,#0B1220,#070B16); }
+  .k { font-size:12px; font-weight:700; letter-spacing:.16em; color:var(--gold); text-transform:uppercase; }
+  h1 { font-size:30px; line-height:1.12; margin:8px 0 6px; letter-spacing:-.01em; } .sub { color:var(--mist); font-size:15px; line-height:1.5; margin:0 0 18px; }
+  label.l { display:block; font-size:13px; font-weight:600; color:var(--gold); margin:18px 0 8px; }
+  input.t { width:100%; height:52px; border-radius:14px; border:1.5px solid var(--line); background:rgba(255,255,255,.06); color:#fff; padding:0 16px; font-size:17px; outline:none; }
+  input.t:focus { border-color:var(--gold); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; } .chip { border:1.5px solid var(--line); background:rgba(255,255,255,.05); color:#fff; border-radius:999px; padding:9px 14px; font-size:14.5px; }
+  .chip.on { background:var(--gold); color:#0B1220; border-color:var(--gold); font-weight:700; } .chip.help.on { background:#7FA2FF; border-color:#7FA2FF; }
+  .go { width:100%; height:56px; border:0; border-radius:16px; background:var(--gold); color:#0B1220; font-size:17px; font-weight:800; margin-top:24px; }
+  .go:disabled { opacity:.5; } .err { color:#FF9A92; font-size:14px; margin-top:10px; min-height:1.2em; }
+  .card { border-radius:22px; padding:20px; margin-top:18px; background:rgba(255,255,255,.07); border:1px solid var(--line); }
+  .card.match { background:linear-gradient(160deg,rgba(232,200,119,.22),rgba(255,255,255,.05)); border-color:rgba(232,200,119,.5); }
+  .me { display:flex; align-items:center; gap:14px; } .code { font-size:34px; font-weight:800; letter-spacing:.12em; color:var(--gold); }
+  .who { font-size:28px; font-weight:800; margin:6px 0 4px; } .why { font-size:15.5px; line-height:1.5; color:#E7ECF7; }
+  .why b { color:var(--gold); } .met { margin-top:14px; width:100%; height:50px; border-radius:14px; border:0; background:#fff; color:#0B1220; font-weight:800; font-size:16px; }
+  .met.done { background:#3DDC97; } .wait { color:var(--mist); font-size:15px; line-height:1.55; }
+  .more { margin-top:10px; font-size:14px; color:var(--mist); line-height:1.6; } .more b { color:#fff; }
+  .pulse { width:14px; height:14px; border-radius:50%; background:var(--gold); box-shadow:0 0 0 0 rgba(232,200,119,.7); animation:p 1.6s infinite; flex:none; }
+  @keyframes p { 70% { box-shadow:0 0 0 14px rgba(232,200,119,0); } 100% { box-shadow:0 0 0 0 rgba(232,200,119,0); } }
+  .foot { text-align:center; font-size:11.5px; color:rgba(255,255,255,.4); margin-top:26px; }
+  /* ---------- big screen ---------- */
+  .scr { position:fixed; inset:0; overflow:hidden; }
+  .scr canvas { position:absolute; inset:0; width:100%; height:100%; }
+  .side { position:absolute; left:3vw; top:5vh; width:min(23vw,360px); }
+  .side h2 { font-size:clamp(26px,2.6vw,46px); line-height:1.05; margin:8px 0 10px; letter-spacing:-.01em; }
+  .side p { color:var(--mist); font-size:clamp(13px,1.05vw,18px); line-height:1.45; margin:0; }
+  .qr { background:#fff; border-radius:20px; padding:14px; margin-top:2.4vh; width:min(19vw,290px); box-shadow:0 0 60px -10px rgba(232,200,119,.45); }
+  .qr #qr, .qr #qr img, .qr #qr canvas { width:100% !important; height:auto !important; display:block; }
+  .qr div.u { color:#0B1220; font-weight:800; text-align:center; font-size:clamp(11px,.9vw,15px); margin-top:8px; word-break:break-all; }
+  .stats { position:absolute; left:3vw; bottom:5vh; display:flex; gap:3vw; }
+  .stats div b { display:block; font-size:clamp(34px,4vw,74px); font-weight:800; line-height:1; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .stats div span { font-size:clamp(12px,1vw,17px); color:var(--mist); }
+  .feed { position:absolute; right:2.4vw; bottom:4.5vh; width:min(28vw,440px); display:flex; flex-direction:column; gap:8px; align-items:flex-end; }
+  .feed div { background:rgba(11,18,32,.82); border:1px solid rgba(232,200,119,.45); border-radius:999px; padding:10px 16px; font-size:clamp(12px,1vw,17px); animation:in .5s both; }
+  @keyframes in { from { opacity:0; transform:translateY(12px); } }
+  .heroes { position:absolute; right:2.4vw; top:12vh; width:min(22vw,320px); }
+  .heroes .h { font-size:clamp(11px,.85vw,14px); font-weight:700; letter-spacing:.16em; color:var(--gold); margin-bottom:8px; }
+  .heroes .r { display:flex; align-items:center; gap:10px; background:rgba(11,18,32,.78); border:1px solid var(--line); border-radius:14px; padding:9px 12px; margin-bottom:6px; font-size:clamp(13px,1.1vw,19px); }
+  .heroes .r b { margin-left:auto; color:var(--gold); } .heroes .r i { font-style:normal; width:1.6em; text-align:center; }
+  .brand { position:absolute; right:2.4vw; top:4vh; font-size:clamp(11px,.9vw,15px); color:rgba(255,255,255,.55); text-align:right; line-height:1.5; }
+  .brand b { color:#fff; font-size:1.25em; display:block; }
+  .ctl { position:absolute; left:3vw; bottom:1vh; display:flex; flex-direction:row; gap:6px; opacity:.15; transition:opacity .2s; } .ctl:hover { opacity:1; }
+  .ctl button { background:rgba(255,255,255,.1); color:#fff; border:1px solid var(--line); border-radius:10px; padding:7px 10px; font-size:12px; }
+  .hide { display:none !important; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+/* =========================================================================================
+   CONSTELLATION · every person in the room is a star. Tell it what you're building, what you're stuck
+   on and what you can help with, and it points you to the person in the room who can unstick you.
+   When you meet, your line turns gold on the big screen.
+   Built on Supabase: Postgres for people and meets, Realtime so the sky updates the moment anyone joins.
+   Paste your project URL and anon key below. With none, it runs a built-in simulation (handy as a Wi-Fi backup).
+   ========================================================================================= */
+const SUPABASE_URL = 'https://kevzewpfvnbblgugdcjd.supabase.co';            // e.g. https://abcd1234.supabase.co
+const SUPABASE_ANON_KEY = 'sb_publishable_tTDNcHyBBLnFLacA7eLi3w_f3pRcd4c';           // Project Settings > API > anon public key
+
+const TOPICS = ['Auth', 'Database', 'Realtime', 'AI / LLMs', 'Payments', 'Design / UI', 'Mobile', 'Getting users', 'Marketing', 'Fundraising', 'Hosting / DevOps', 'Pricing'];
+const Q = new URLSearchParams(location.search), ROOM = (Q.get('r') || 'demo').slice(0, 24), SCREEN = Q.has('screen'), SIM = Q.has('sim');
+const live = !SIM && window.supabase && /^https:\/\//.test(SUPABASE_URL) && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.startsWith('PASTE');
+const sb = live ? supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const E = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const app = document.getElementById('app');
+
+// ---------- the room: everyone who joined, and who has met ----------
+const S = { people: [], meets: [], listeners: [] };
+const emit = () => S.listeners.forEach(f => f());
+const byId = id => S.people.find(p => p.id === id);
+function addPerson(p) { if (!byId(p.id)) { S.people.push(p); emit(); } }
+function addMeet(m) { if (!S.meets.some(x => x.id === m.id || (x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a))) { S.meets.push(m); emit(); } }
+const rescues = id => S.meets.filter(m => m.b === id).length;
+const metPair = (a, b) => S.meets.some(m => (m.a === a && m.b === b) || (m.a === b && m.b === a));
+
+// matching: who can unstick me (worth 2), and can I help them back (worth 1). Ties go to whoever has fewer matches already.
+function matchesFor(p, n = 3) {
+  const load = {}; S.people.forEach(q => { const b = bestOf(q); if (b) load[b.id] = (load[b.id] || 0) + 1; });
+  return S.people.filter(q => q.id !== p.id).map(q => ({ q, s: ((q.helps || []).includes(p.stuck) ? 2 : 0) + ((p.helps || []).includes(q.stuck) ? 1 : 0) }))
+    .filter(x => x.s > 0).sort((a, b) => b.s - a.s || (load[a.q.id] || 0) - (load[b.q.id] || 0) || a.q.created_at.localeCompare(b.q.created_at)).slice(0, n).map(x => x.q);
+}
+function bestOf(p) {
+  const c = S.people.filter(q => q.id !== p.id).map(q => ({ q, s: ((q.helps || []).includes(p.stuck) ? 2 : 0) + ((p.helps || []).includes(q.stuck) ? 1 : 0) })).filter(x => x.s > 0);
+  c.sort((a, b) => b.s - a.s || a.q.created_at.localeCompare(b.q.created_at)); return c[0] ? c[0].q : null;
+}
+
+// ---------- data: Supabase when connected, a simulation when not ----------
+async function connect() {
+  if (!live) return;
+  const [p, m] = await Promise.all([sb.from('people').select('*').eq('room', ROOM).order('created_at'), sb.from('meets').select('*').eq('room', ROOM)]);
+  (p.data || []).forEach(x => S.people.push(x)); (m.data || []).forEach(x => S.meets.push(x)); emit();
+  sb.channel('room-' + ROOM)
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'people', filter: 'room=eq.' + ROOM }, e => addPerson(e.new))
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meets', filter: 'room=eq.' + ROOM }, e => addMeet(e.new))
+    .subscribe();
+}
+async function join(row) {
+  row.room = ROOM;
+  if (!live) { const p = { ...row, id: crypto.randomUUID(), created_at: new Date().toISOString() }; addPerson(p); return p; }
+  const { data, error } = await sb.from('people').insert(row).select().single(); if (error) throw error; addPerson(data); return data;
+}
+async function meet(a, b) {
+  if (!live) { addMeet({ id: crypto.randomUUID(), a, b, room: ROOM }); return; }
+  const { data, error } = await sb.from('meets').insert({ a, b, room: ROOM }).select().single();
+  if (error && !/duplicate/i.test(error.message)) throw error; if (data) addMeet(data);
+}
+const FAKE = ['Priya', 'Sam', 'Wei Ling', 'Marcus', 'Aisha', 'Daniel', 'Hana', 'Jun', 'Sofia', 'Ravi', 'Mei', 'Tom', 'Nadia', 'Ken', 'Zoe', 'Arjun', 'Lena', 'Omar', 'Yuki', 'Ben'];
+const BUILD = ['a habit tracker', 'an AI tutor', 'a booking app', 'a Discord bot', 'a recipe app', 'a dev tool', 'a marketplace', 'a fitness app', 'a newsletter tool', 'a game'];
+let fakeN = 0;
+async function addFake(k = 1) {
+  for (let i = 0; i < k; i++) {
+    const r = Math.random, h = TOPICS.filter(() => r() < .25).slice(0, 2); if (!h.length) h.push(TOPICS[Math.floor(r() * TOPICS.length)]);
+    let st = TOPICS[Math.floor(r() * TOPICS.length)]; if (h.includes(st)) st = TOPICS[(TOPICS.indexOf(st) + 3) % TOPICS.length];
+    await join({ name: FAKE[fakeN++ % FAKE.length], building: BUILD[Math.floor(r() * BUILD.length)], stuck: st, helps: h });
+  }
+  if (S.people.length > 4 && Math.random() < .75) { const a = S.people[S.people.length - 1], b = bestOf(a); if (b) setTimeout(() => meet(a.id, b.id), 2500); }
+  if (S.people.length > 8 && Math.random() < .5) { const h = S.people[0], a = S.people.find(q => q.id !== h.id && !metPair(q.id, h.id)); if (a) setTimeout(() => meet(a.id, h.id), 4000); }
+}
+
+// ======================= the phone =======================
+function phone() {
+  let me = null; try { me = JSON.parse(localStorage.getItem('cst-' + ROOM) || 'null'); } catch (e) {}
+  const F = { stuck: '', helps: [] };
+  function form() {
+    app.innerHTML = `<div class="ph"><div class="k">Constellation · this room</div><h1>Get unstuck. Be someone's hero.</h1>
+      <p class="sub">Three taps, no sign-up. We point you to the person here who can help, and every person you help makes your star grow on the big screen.</p>
+      <label class="l" for="nm">Your first name</label><input class="t" id="nm" maxlength="24" autocomplete="given-name" placeholder="e.g. Chloe">
+      <label class="l" for="bd">What are you building?</label><input class="t" id="bd" maxlength="60" placeholder="e.g. an app for event organizers">
+      <label class="l">What are you stuck on right now?</label><div class="chips" id="st">${TOPICS.map(t => `<button class="chip" data-t="${E(t)}">${E(t)}</button>`).join('')}</div>
+      <label class="l">What could you help someone with? (up to 2)</label><div class="chips" id="hp">${TOPICS.map(t => `<button class="chip help" data-t="${E(t)}">${E(t)}</button>`).join('')}</div>
+      <button class="go" id="go">Light up my star ✦</button><div class="err" id="er"></div>
+      <div class="foot">Your first name and answers are shown in this room tonight only.</div></div>`;
+    document.querySelectorAll('#st .chip').forEach(b => b.onclick = () => { F.stuck = b.dataset.t; document.querySelectorAll('#st .chip').forEach(x => x.classList.toggle('on', x === b)); });
+    document.querySelectorAll('#hp .chip').forEach(b => b.onclick = () => { const t = b.dataset.t, i = F.helps.indexOf(t);
+      if (i >= 0) F.helps.splice(i, 1); else { if (F.helps.length >= 2) F.helps.shift(); F.helps.push(t); }
+      document.querySelectorAll('#hp .chip').forEach(x => x.classList.toggle('on', F.helps.includes(x.dataset.t))); });
+    document.getElementById('go').onclick = async e => {
+      const nm = document.getElementById('nm').value.trim(), bd = document.getElementById('bd').value.trim(), er = document.getElementById('er');
+      if (!nm) return er.textContent = 'Add your first name.'; if (!F.stuck) return er.textContent = 'Pick what you are stuck on.'; if (!F.helps.length) return er.textContent = 'Pick at least one thing you can help with.';
+      e.target.disabled = true; e.target.textContent = 'Lighting up…';
+      try { me = await join({ name: nm, building: bd, stuck: F.stuck, helps: F.helps.filter(h => h !== F.stuck).length ? F.helps.filter(h => h !== F.stuck) : F.helps });
+        localStorage.setItem('cst-' + ROOM, JSON.stringify(me)); card(); }
+      catch (x) { er.textContent = 'That did not go through. Check your connection and try again.'; e.target.disabled = false; e.target.textContent = 'Light up my star ✦'; }
+    };
+  }
+  function card() {
+    const n = S.people.findIndex(p => p.id === me.id) + 1, ms = matchesFor(me), m = ms[0];
+    const why = q => { const a = (q.helps || []).includes(me.stuck), b = (me.helps || []).includes(q.stuck);
+      return [a ? `can help you with <b>${E(me.stuck)}</b>` : '', b ? `you can help ${E(q.name)} with <b>${E(q.stuck)}</b>` : ''].filter(Boolean).join(', and '); };
+    app.innerHTML = `<div class="ph"><div class="k">Your star is lit ✦</div>
+      <div class="card"><div class="me"><div class="pulse"></div><div style="flex:1"><div style="font-size:15px;color:var(--mist)">You're star #${n || S.people.length} in this room</div><div style="font-size:22px;font-weight:800">${E(me.name)}</div></div>
+        <div style="text-align:right"><div class="code" style="font-size:30px">${rescues(me.id)}</div><div style="font-size:12px;color:var(--mist)">people you've<br>unstuck</div></div></div>
+        <div class="more" style="margin-top:12px">Help 3 people and your star goes <b>supernova</b> on the big screen.</div></div>
+      ${m ? `<div class="card match"><div class="k">Go find</div><div class="who">${E(m.name)}</div>
+          <div class="why">${E(m.name)}${m.building ? `, building ${E(m.building)},` : ''} ${why(m)}.</div>
+          <button class="met ${metPair(me.id, m.id) ? 'done' : ''}" id="met">${metPair(me.id, m.id) ? `Thanked ✓ ${E(m.name)}'s star just grew` : `${E(m.name)} unstuck me ✓`}</button>
+          <div class="more" style="margin-top:8px">Tap it once ${E(m.name)} has helped you. Their star grows on the big screen.</div></div>
+          ${ms.length > 1 ? `<div class="more">Also worth meeting: ${ms.slice(1).map(q => `<b>${E(q.name)}</b> (${E(q.stuck)})`).join(', ')}</div>` : ''}`
+        : `<div class="card"><div class="wait">Waiting for the right person to join. Keep this open: your match appears here the moment they scan.</div></div>`}
+      <div class="foot">Constellation · built on Supabase · by Out of Office Hour</div></div>`;
+    const b = document.getElementById('met');
+    if (b && !metPair(me.id, m.id)) b.onclick = async () => { b.disabled = true; try { await meet(me.id, m.id); } catch (x) { b.disabled = false; } };
+  }
+  S.listeners.push(() => { if (me && byId(me.id)) card(); });
+  if (me) { if (!live) addPerson(me); card(); } else form();
+}
+
+// ======================= the big screen =======================
+function screen() {
+  const joinUrl = location.origin + location.pathname + (ROOM !== 'demo' ? '?r=' + encodeURIComponent(ROOM) : '') + (SIM ? (ROOM !== 'demo' ? '&' : '?') + 'sim' : '');
+  app.innerHTML = `<div class="scr"><canvas id="cv"></canvas>
+    <div class="side"><div class="k">Constellation · live</div><h2>Get unstuck. Be someone's hero.</h2><p>Scan and tap three answers. We point you to the person who can help. Every person you unstick makes your star grow. Three, and you go supernova.</p>
+      <div class="qr"><div id="qr"></div><div class="u">${E(joinUrl.replace(/^https?:\/\//, ''))}</div></div></div>
+    <div class="stats"><div><b id="sP">0</b><span>stars in the room</span></div><div><b id="sM">0</b><span>matches found</span></div><div><b id="sG">0</b><span>people unstuck</span></div></div>
+    <div class="feed" id="feed"></div>
+    <div class="heroes" id="heroes"></div>
+    <div class="brand"><b>Out of Office Hour</b>built on Supabase${live ? '' : ' · simulation'}</div>
+    <div class="ctl"><button id="f1">+1 test star</button><button id="f5">+5 test stars</button><button id="fs">Full screen</button></div></div>`;
+  if (window.QRCode) new QRCode(document.getElementById('qr'), { text: joinUrl, width: 512, height: 512, colorDark: '#0B1220', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+  document.getElementById('f1').onclick = () => addFake(1); document.getElementById('f5').onclick = () => addFake(5);
+  document.getElementById('fs').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  const cv = document.getElementById('cv'), cx = cv.getContext('2d'); let W = 0, H = 0, DPR = 1;
+  const size = () => { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; cx.setTransform(DPR, 0, 0, DPR, 0, 0); };
+  size(); addEventListener('resize', size);
+  const dust = Array.from({ length: 220 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.3 + .2, p: Math.random() * 6.3 }));
+  const born = {}, pos = {}, seen = new Set(), comets = []; let feedSeen = 0;
+  const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967296; };
+  function place(p) {                                         // a spot in the sky, away from the QR panel and the counters
+    if (pos[p.id]) return pos[p.id];
+    let best = null, bd = -1;
+    for (let k = 0; k < 24; k++) { const x = .29 + .45 * hash(p.id + 'x' + k), y = .1 + .74 * hash(p.id + 'y' + k);     // between the left panel and the heroes and feed on the right
+      const d = Math.min(1, ...Object.values(pos).map(o => Math.hypot((o.x - x) * 1.6, o.y - y))); if (d > bd) { bd = d; best = { x, y }; } }
+    return pos[p.id] = best;
+  }
+  function feed(t) { const f = document.getElementById('feed'), d = document.createElement('div'); d.innerHTML = t; f.appendChild(d); while (f.children.length > 4) f.firstChild.remove(); }
+  S.listeners.push(() => {
+    S.people.forEach(p => { if (!born[p.id]) { born[p.id] = performance.now(); place(p); if (seen.size) feed(`✦ <b>${E(p.name)}</b> joined${p.building ? ', building ' + E(p.building) : ''}`); seen.add(p.id); } });
+    S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
+        comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
+    const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
+    document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
+  });
+  function frame(now) {
+    cx.clearRect(0, 0, W, H);
+    const g = cx.createRadialGradient(W * .85, 0, 0, W * .85, 0, W * .8); g.addColorStop(0, 'rgba(30,58,138,.55)'); g.addColorStop(1, 'rgba(7,11,22,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    dust.forEach(d => { cx.globalAlpha = .25 + .35 * Math.sin(now / 900 + d.p) ** 2; cx.fillStyle = '#DDE6FF'; cx.beginPath(); cx.arc(d.x * W, d.y * H, d.r, 0, 6.29); cx.fill(); });
+    cx.globalAlpha = 1;
+    const P = S.people.map(p => { const o = place(p), dr = Math.sin(now / 2600 + hash(p.id) * 6) * 5; return { p, x: o.x * W + dr, y: o.y * H + Math.cos(now / 3100 + hash(p.id) * 6) * 5, age: (now - born[p.id]) / 1000 }; });
+    const at = {}; P.forEach(s => at[s.p.id] = s);
+    let matches = 0; const drawn = new Set();
+    P.forEach(s => { const b = bestOf(s.p); if (!b || !at[b.id]) return; const key = [s.p.id, b.id].sort().join(); if (drawn.has(key)) return; drawn.add(key); matches++;
+      const t = at[b.id], met = metPair(s.p.id, b.id), grow = Math.min(1, Math.min(s.age, t.age) / 1.2);
+      cx.save(); cx.strokeStyle = met ? '#E8C877' : 'rgba(127,162,255,.45)'; cx.lineWidth = met ? 3 : 1.4; if (!met) cx.setLineDash([6, 8]);
+      if (met) { cx.shadowColor = '#E8C877'; cx.shadowBlur = 16; }
+      cx.beginPath(); cx.moveTo(s.x, s.y); cx.lineTo(s.x + (t.x - s.x) * grow, s.y + (t.y - s.y) * grow); cx.stroke(); cx.restore(); });
+    const metPeople = new Set(); S.meets.forEach(m => { metPeople.add(m.a); metPeople.add(m.b); });
+    P.forEach(s => {
+      const n = rescues(s.p.id), pop = Math.min(1, s.age / .6), r = 5 + n * 4 + 3 * Math.sin(now / 700 + hash(s.p.id) * 9) ** 2, met = metPeople.has(s.p.id), col = met || n ? '#E8C877' : '#FFFFFF';
+      if (n >= 3) { cx.save(); cx.translate(s.x, s.y); cx.rotate(now / 2400); cx.strokeStyle = 'rgba(232,200,119,.7)'; cx.lineWidth = 2;
+        for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6, L = 34 + 10 * Math.sin(now / 300 + k); cx.beginPath(); cx.moveTo(Math.cos(a) * (r + 6), Math.sin(a) * (r + 6)); cx.lineTo(Math.cos(a) * (r + L), Math.sin(a) * (r + L)); cx.stroke(); }
+        cx.restore(); const sg = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, 70); sg.addColorStop(0, 'rgba(255,90,78,.35)'); sg.addColorStop(1, 'rgba(0,0,0,0)'); cx.fillStyle = sg; cx.beginPath(); cx.arc(s.x, s.y, 70, 0, 6.29); cx.fill(); }
+      if (s.age < 1.4) { cx.strokeStyle = `rgba(232,200,119,${1 - s.age / 1.4})`; cx.lineWidth = 2; cx.beginPath(); cx.arc(s.x, s.y, 8 + s.age * 60, 0, 6.29); cx.stroke(); }
+      const gl = cx.createRadialGradient(s.x, s.y, 0, s.x, s.y, (26 + n * 8) * pop); gl.addColorStop(0, met ? 'rgba(232,200,119,.55)' : 'rgba(180,200,255,.45)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      cx.fillStyle = gl; cx.beginPath(); cx.arc(s.x, s.y, (26 + n * 8) * pop, 0, 6.29); cx.fill();
+      cx.fillStyle = col; cx.beginPath(); cx.arc(s.x, s.y, r * pop, 0, 6.29); cx.fill();
+      cx.globalAlpha = Math.min(1, s.age); cx.fillStyle = '#fff'; cx.font = `700 ${Math.max(13, W / 105)}px Inter,system-ui,sans-serif`; cx.textAlign = 'center'; cx.fillText(s.p.name, s.x, s.y - 16);
+      cx.fillStyle = 'rgba(185,194,214,.85)'; cx.font = `500 ${Math.max(11, W / 150)}px Inter,system-ui,sans-serif`; cx.fillText('stuck on ' + s.p.stuck, s.x, s.y + 26); cx.globalAlpha = 1;
+    });
+    for (let i = comets.length - 1; i >= 0; i--) {                  // a shooting star from the person unstuck to their hero, then a burst
+      const c = comets[i], A = at[c.a], B = at[c.b], u = (now - c.t0) / 1400; if (!A || !B || u > 1.6) { comets.splice(i, 1); continue; }
+      if (u <= 1) { const e = 1 - Math.pow(1 - u, 3), x = A.x + (B.x - A.x) * e, y = A.y + (B.y - A.y) * e;
+        for (let k = 0; k < 14; k++) { const v = Math.max(0, e - k * .018), tx = A.x + (B.x - A.x) * v, ty = A.y + (B.y - A.y) * v; cx.globalAlpha = (1 - k / 14) * .8; cx.fillStyle = '#FFE9A8'; cx.beginPath(); cx.arc(tx, ty, 6 - k * .35, 0, 6.29); cx.fill(); }
+        cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, 6, 0, 6.29); cx.fill(); }
+      else { const w = u - 1; cx.globalAlpha = Math.max(0, 1 - w / .6); cx.strokeStyle = '#E8C877'; cx.lineWidth = 3; cx.beginPath(); cx.arc(B.x, B.y, 12 + w * 160, 0, 6.29); cx.stroke(); cx.globalAlpha = 1; }
+    }
+    document.getElementById('sP').textContent = S.people.length; document.getElementById('sM').textContent = matches; document.getElementById('sG').textContent = S.meets.length;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  if (!live) { let n = 0; const t = setInterval(() => { addFake(1); if (++n >= 14) clearInterval(t); }, 1600); }   // simulation: the sky fills up by itself
+}
+
+connect().catch(() => {}).finally(() => SCREEN ? screen() : phone());
+</script>
+</body>
+</html>
