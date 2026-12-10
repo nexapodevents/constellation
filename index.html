@@ -77,6 +77,7 @@
   .ctl { position:absolute; left:3vw; bottom:1vh; display:flex; flex-direction:row; gap:6px; opacity:.15; transition:opacity .2s; } .ctl:hover { opacity:1; }
   .ctl button { background:rgba(255,255,255,.1); color:#fff; border:1px solid var(--line); border-radius:10px; padding:7px 10px; font-size:12px; }
   .spot { margin:4px 0 10px; background:rgba(11,18,32,.55); border:1px solid rgba(232,200,119,.45); border-radius:12px; padding:10px 12px; font-size:15.5px; } .spot b { color:var(--gold); }
+  .row2 { margin-top:10px; font-size:15px; line-height:1.5; } .row2 b { color:var(--gold); } .row2 b:first-child { color:#fff; } .row2 span { display:block; font-size:13.5px; color:var(--mist); }
   .mine { margin-top:16px; border:1px dashed var(--line); border-radius:16px; padding:14px; font-size:14.5px; line-height:1.6; color:#E7ECF7; }
   .mine span { color:var(--mist); font-size:12.5px; display:inline-block; min-width:96px; }
   .back { width:100%; height:46px; margin-top:10px; border-radius:14px; border:1.5px solid var(--line); background:transparent; color:#fff; font-weight:700; font-size:15px; }
@@ -109,7 +110,9 @@ let ver = 0, bestVer = -1, BEST = new Map();
 let emitQ = false;
 const emit = () => { ver++; if (emitQ) return; emitQ = true; requestAnimationFrame(() => { emitQ = false; S.listeners.forEach(f => f()); }); };
 const byId = id => S.people.find(p => p.id === id);
-function addPerson(p) { const o = byId(p.id); if (!o) { S.people.push(p); emit(); return; }
+const BAD = /n[i1!]+gg+(?:a|er|uh)s?|f[a@]gg?[o0]?t|r[e3]t[a@]rd|c[u\*]nt|wh[o0]re|sl[u\*]t|ch[i1]nk|k[i1]ke|sp[i1]c\b|paki\b|tr[a@]nny/i;
+const bad = p => BAD.test([p.name, p.building, p.stuck, p.look, ...(p.helps || [])].join(' '));
+function addPerson(p) { if (bad(p)) { S.people = S.people.filter(x => x.id !== p.id); emit(); return; } const o = byId(p.id); if (!o) { S.people.push(p); emit(); return; }
   if (o.look !== p.look || o.name !== p.name || o.building !== p.building || o.stuck !== p.stuck || JSON.stringify(o.helps) !== JSON.stringify(p.helps)) { const was = o.stuck; Object.assign(o, p); o._edited = was !== p.stuck ? 'stuck' : 'helps'; emit(); } }
 function addMeet(m) { if (!S.meets.some(x => x.id === m.id || (x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a))) { S.meets.push(m); emit(); } }
 const STOP = new Set(['and', 'the', 'for', 'with', 'how', 'my', 'our', 'get', 'getting', 'help', 'some', 'first', 'stuff', 'things', 'thing', 'want', 'need', 'any', 'all', 'can', 'you', 'your']);
@@ -138,7 +141,7 @@ function fits0(help, stuck) {
   const a = String(help || '').toLowerCase().trim(), b = String(stuck || '').toLowerCase().trim();
   if (!a || !b) return false;
   if (a === b || (a.length >= 2 && b.includes(a)) || (b.length >= 2 && a.includes(b))) return true;
-  const wb = words(b); return words(a).some(w => wb.some(x => x === w || (w.length >= 4 && x.length >= 4 && (x.startsWith(w) || w.startsWith(x)))));
+  const wb = words(b); return words(a).some(w => w.length >= 3 && wb.some(x => x === w || (w.length >= 5 && x.length >= 5 && (x === w + 's' || w === x + 's'))));
 }
 const canHelp = (q, p) => (q.helps || []).some(h => fits(h, p.stuck));
 const rescues = id => S.meets.filter(m => m.b === id).length;
@@ -147,12 +150,11 @@ const metPair = (a, b) => S.meets.some(m => (m.a === a && m.b === b) || (m.a ===
 // matching: who can unstick me (worth 2), and can I help them back (worth 1). Ties go to whoever has fewer matches already.
 function matchesFor(p, n = 3) {
   const load = {}; S.people.forEach(q => { const b = bestOf(q); if (b) load[b.id] = (load[b.id] || 0) + 1; });
-  return S.people.filter(q => q.id !== p.id).map(q => ({ q, s: (canHelp(q, p) ? 2 : 0) + (canHelp(p, q) ? 1 : 0) }))
-    .filter(x => x.s > 0).sort((a, b) => b.s - a.s || (load[a.q.id] || 0) - (load[b.q.id] || 0) || a.q.created_at.localeCompare(b.q.created_at)).slice(0, n).map(x => x.q);
+  return S.people.filter(q => q.id !== p.id && canHelp(q, p)).map(q => ({ q, s: 2 + (canHelp(p, q) ? 1 : 0) })).sort((a, b) => b.s - a.s || (load[a.q.id] || 0) - (load[b.q.id] || 0) || a.q.created_at.localeCompare(b.q.created_at)).slice(0, n).map(x => x.q);
 }
 function bestOf(p) { if (bestVer !== ver) { BEST = new Map(); bestVer = ver; } if (!BEST.has(p.id)) BEST.set(p.id, bestOf0(p)); return BEST.get(p.id); }
 function bestOf0(p) {
-  const c = S.people.filter(q => q.id !== p.id).map(q => ({ q, s: (canHelp(q, p) ? 2 : 0) + (canHelp(p, q) ? 1 : 0) })).filter(x => x.s > 0);
+  const c = S.people.filter(q => q.id !== p.id && canHelp(q, p)).map(q => ({ q, s: 2 + (canHelp(p, q) ? 1 : 0) }));
   c.sort((a, b) => b.s - a.s || a.q.created_at.localeCompare(b.q.created_at)); return c[0] ? c[0].q : null;
 }
 
@@ -251,6 +253,7 @@ function phone() {
     document.getElementById('go').onclick = async e => {
       if (hpOwn.value.trim()) addOwn();
       const nm = document.getElementById('nm').value.trim(), bd = document.getElementById('bd').value.trim(), lk = document.getElementById('lk').value.trim(), er = document.getElementById('er');
+      if (bad({ name: nm, building: bd, look: lk, stuck: F.stuck, helps: F.helps })) return er.textContent = 'Please keep it friendly. Some words are not allowed.';
       if (!nm) return er.textContent = 'Add your first name.'; if (!lk) return er.textContent = 'Tell people how to spot you, e.g. what you are wearing.'; if (!F.stuck) return er.textContent = 'Pick what you are stuck on.'; if (!F.helps.length) return er.textContent = 'Pick at least one thing you can help with.';
       e.target.disabled = true; e.target.textContent = 'Lighting up…';
       const row = { name: nm, building: bd, look: lk, stuck: F.stuck, helps: F.helps.filter(h => h !== F.stuck).length ? F.helps.filter(h => h !== F.stuck) : F.helps };
@@ -273,11 +276,18 @@ function phone() {
           <button class="met ${metPair(me.id, m.id) ? 'done' : ''}" id="met">${metPair(me.id, m.id) ? `Thanked ✓ ${E(m.name)}'s star just grew` : `${E(m.name)} unstuck me ✓`}</button>
           <div class="more" style="margin-top:8px">Tap it once ${E(m.name)} has helped you. Their star grows on the big screen.</div></div>
           ${ms.length > 1 ? `<div class="more">Also worth meeting: ${ms.slice(1).map(q => `<b>${E(q.name)}</b> (${E(q.stuck)}${q.look ? ', ' + E(q.look) : ''})`).join(', ')}</div>` : ''}`
-        : `<div class="card"><div class="wait">Waiting for the right person to join. Keep this open: your match appears here the moment they scan.</div></div>`}
+        : `<div class="card"><div class="wait">No one here has said they can help with <b>${E(me.stuck)}</b> yet. Keep this open: your match appears the moment they join. Or ask around, and thank whoever helps below.</div></div>`}
+      ${(() => { const mine = S.people.filter(q => q.id !== me.id && canHelp(me, q));
+        return mine.length ? `<div class="card"><div class="k">You could help</div>${mine.slice(0, 4).map(q => `<div class="row2"><b>${E(q.name)}</b> is stuck on <b>${E(q.stuck)}</b>${q.look ? `<span>👀 ${E(q.look)}</span>` : ''}</div>`).join('')}<div class="more">Go say hi. When you've helped, they tap your name to thank you.</div></div>` : ''; })()}
+      <div class="card"><div class="k">Someone helped you? Say thank you</div>
+        <div class="chips sm" id="thx" style="margin-top:10px">${S.people.filter(q => q.id !== me.id).map(q => `<button class="chip ${metPair(me.id, q.id) ? 'on' : ''}" data-id="${q.id}">${metPair(me.id, q.id) ? '✓ ' : ''}${E(q.name)}</button>`).join('') || '<span class="more">No one else here yet.</span>'}</div>
+        <div class="more">Tap the person who unstuck you. Their star grows on the big screen.</div></div>
       <div class="mine">${me.look ? `<div><span>People spot you by</span> ${E(me.look)}</div>` : ''}<div><span>Stuck on</span> ${E(me.stuck)}</div><div><span>Can help with</span> ${(me.helps || []).map(E).join(', ')}</div>
         <button class="back" id="edit" type="button">✏️ Edit my answers</button></div>
       <div class="foot">Constellation · built on Supabase · by Out of Office Hour</div></div>`;
     document.getElementById('edit').onclick = () => form(true);
+    document.querySelectorAll('#thx .chip').forEach(c => c.onclick = async () => { const id = c.dataset.id; if (metPair(me.id, id)) return;
+      if (!confirm('Thank ' + (byId(id) || {}).name + ' for helping you?')) return; c.disabled = true; try { await meet(me.id, id); lastCard = ''; card(); } catch (x) { c.disabled = false; } });
     const b = document.getElementById('met');
     if (b && !metPair(me.id, m.id)) b.onclick = async () => { b.disabled = true; try { await meet(me.id, m.id); } catch (x) { b.disabled = false; } };
   }
@@ -288,7 +298,7 @@ function phone() {
     fc.innerHTML = last.length ? last.map((p, i) => `<span style="z-index:${9 - i};background:hsl(${(p.name.charCodeAt(0) * 37) % 360} 55% 42%)">${E((p.name || '?')[0].toUpperCase())}</span>`).join('') + `<em>${last.length === 1 ? E(last[0].name) + ' is here. Say hi!' : E(last[0].name) + ' and ' + (S.people.length - 1) + ' others are already here'}</em>` : '<em>Be the first star in this room ✦</em>';
   }
   S.listeners.push(() => { if (me && byId(me.id) && document.getElementById('edit')) { const m = matchesFor(me), sig = m.map(q => q.id + (metPair(me.id, q.id) ? '1' : '0')).join() + '|' + rescues(me.id) + '|' + S.people.findIndex(p => p.id === me.id);
-      if (sig !== lastCard) { lastCard = sig; card(); } } else if (me && byId(me.id) && !document.getElementById('go')) card(); else paintHere(); });
+      const sig2 = sig + '|' + S.people.length + '|' + S.meets.length; if (sig2 !== lastCard) { lastCard = sig2; card(); } } else if (me && byId(me.id) && !document.getElementById('go')) card(); else paintHere(); });
   // a phone that joined before (or in practice mode) but isn't in this room's database yet: add it for real, so it shows on the big screen
   if (me && live && !byId(me.id)) { const old = me; me = null; form();
     join({ name: old.name, building: old.building || '', stuck: old.stuck, helps: old.helps || [] })
@@ -329,7 +339,7 @@ function screen() {
     S.people.forEach(p => { if (p._edited) { feed(p._edited === 'stuck' ? `✏️ <b>${E(p.name)}</b> is now stuck on <b>${E(p.stuck)}</b>` : `✏️ <b>${E(p.name)}</b> can now help with <b>${(p.helps || []).map(E).join(', ')}</b>`); delete p._edited; } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
-    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v8' : 'connecting… · room "' + E(ROOM) + '"';
+    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v9' : 'connecting… · room "' + E(ROOM) + '"';
     const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
@@ -347,6 +357,8 @@ function screen() {
     const P = S.people.map(p => { const o = place(p), dr = Math.sin(now / 2600 + hash(p.id) * 6) * 5; return { p, x: o.x * W + dr, y: o.y * H + Math.cos(now / 3100 + hash(p.id) * 6) * 5, age: (now - born[p.id]) / 1000 }; });
     const at = {}; P.forEach(s => at[s.p.id] = s);
     let matches = 0; const drawn = new Set();
+    S.meets.forEach(m => { const A = at[m.a], B = at[m.b]; if (!A || !B) return; const key = [m.a, m.b].sort().join(); if (drawn.has(key)) return; drawn.add(key);
+      cx.save(); cx.strokeStyle = '#E8C877'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(B.x, B.y); cx.stroke(); cx.restore(); });
     P.forEach(s => { const b = bestOf(s.p); if (!b || !at[b.id]) return; const key = [s.p.id, b.id].sort().join(); if (drawn.has(key)) return; drawn.add(key); matches++;
       const t = at[b.id], met = metPair(s.p.id, b.id), grow = Math.min(1, Math.min(s.age, t.age) / 1.2);
       cx.save(); cx.strokeStyle = met ? '#E8C877' : 'rgba(127,162,255,.45)'; cx.lineWidth = met ? 3 : 1.4; if (!met) cx.setLineDash([6, 8]);
