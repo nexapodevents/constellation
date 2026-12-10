@@ -76,6 +76,7 @@
   .brand b { color:#fff; font-size:1.25em; display:block; }
   .ctl { position:absolute; left:3vw; bottom:1vh; display:flex; flex-direction:row; gap:6px; opacity:.15; transition:opacity .2s; } .ctl:hover { opacity:1; }
   .ctl button { background:rgba(255,255,255,.1); color:#fff; border:1px solid var(--line); border-radius:10px; padding:7px 10px; font-size:12px; }
+  .spot { margin:4px 0 10px; background:rgba(11,18,32,.55); border:1px solid rgba(232,200,119,.45); border-radius:12px; padding:10px 12px; font-size:15.5px; } .spot b { color:var(--gold); }
   .mine { margin-top:16px; border:1px dashed var(--line); border-radius:16px; padding:14px; font-size:14.5px; line-height:1.6; color:#E7ECF7; }
   .mine span { color:var(--mist); font-size:12.5px; display:inline-block; min-width:96px; }
   .back { width:100%; height:46px; margin-top:10px; border-radius:14px; border:1.5px solid var(--line); background:transparent; color:#fff; font-weight:700; font-size:15px; }
@@ -109,7 +110,7 @@ let emitQ = false;
 const emit = () => { ver++; if (emitQ) return; emitQ = true; requestAnimationFrame(() => { emitQ = false; S.listeners.forEach(f => f()); }); };
 const byId = id => S.people.find(p => p.id === id);
 function addPerson(p) { const o = byId(p.id); if (!o) { S.people.push(p); emit(); return; }
-  if (o.name !== p.name || o.building !== p.building || o.stuck !== p.stuck || JSON.stringify(o.helps) !== JSON.stringify(p.helps)) { const was = o.stuck; Object.assign(o, p); o._edited = was !== p.stuck ? 'stuck' : 'helps'; emit(); } }
+  if (o.look !== p.look || o.name !== p.name || o.building !== p.building || o.stuck !== p.stuck || JSON.stringify(o.helps) !== JSON.stringify(p.helps)) { const was = o.stuck; Object.assign(o, p); o._edited = was !== p.stuck ? 'stuck' : 'helps'; emit(); } }
 function addMeet(m) { if (!S.meets.some(x => x.id === m.id || (x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a))) { S.meets.push(m); emit(); } }
 const STOP = new Set(['and', 'the', 'for', 'with', 'how', 'my', 'our', 'get', 'getting', 'help', 'some', 'first', 'stuff', 'things', 'thing', 'want', 'need', 'any', 'all', 'can', 'you', 'your']);
 const words = s => String(s || '').toLowerCase().replace(/[^a-z0-9+#.]+/g, ' ').split(' ').filter(w => w.length >= 2 && !STOP.has(w));
@@ -173,12 +174,16 @@ async function connect() {
 }
 async function join(row) {
   row.room = ROOM;
-  if (!live) { const p = { ...row, id: crypto.randomUUID(), created_at: new Date().toISOString() }; addPerson(p); return p; }
-  const { data, error } = await sb.from('people').insert(row).select().single(); if (error) throw error; addPerson(data); return data;
+  if (!live) { const p = { look: '', ...row, id: crypto.randomUUID(), created_at: new Date().toISOString() }; addPerson(p); return p; }
+  let { data, error } = await sb.from('people').insert(row).select().single();
+  if (error && /look/.test(error.message || '')) { const { look, ...r2 } = row; ({ data, error } = await sb.from('people').insert(r2).select().single()); if (data) data.look = look; }
+  if (error) throw error; addPerson(data); return data;
 }
 async function save(id, row) {
   if (!live) { const p = { ...byId(id), ...row }; addPerson(p); return p; }
-  const { data, error } = await sb.from('people').update(row).eq('id', id).select().single(); if (error) throw error; addPerson(data); return data;
+  let { data, error } = await sb.from('people').update(row).eq('id', id).select().single();
+  if (error && /look/.test(error.message || '')) { const { look, ...r2 } = row; ({ data, error } = await sb.from('people').update(r2).eq('id', id).select().single()); if (data) data.look = look; }
+  if (error) throw error; addPerson(data); return data;
 }
 async function meet(a, b) {
   if (!live) { addMeet({ id: crypto.randomUUID(), a, b, room: ROOM }); return; }
@@ -192,7 +197,7 @@ async function addFake(k = 1) {
   for (let i = 0; i < k; i++) {
     const r = Math.random, h = TOPICS.filter(() => r() < .25).slice(0, 2); if (!h.length) h.push(TOPICS[Math.floor(r() * TOPICS.length)]);
     let st = TOPICS[Math.floor(r() * TOPICS.length)]; if (h.includes(st)) st = TOPICS[(TOPICS.indexOf(st) + 3) % TOPICS.length];
-    await join({ name: FAKE[fakeN++ % FAKE.length], building: BUILD[Math.floor(r() * BUILD.length)], stuck: st, helps: h });
+    await join({ name: FAKE[fakeN++ % FAKE.length], look: ['red cap', 'black hoodie', 'denim jacket', 'yellow tee', 'glasses, white shirt', 'green lanyard'][Math.floor(r() * 6)] + ', table ' + (1 + Math.floor(r() * 8)), building: BUILD[Math.floor(r() * BUILD.length)], stuck: st, helps: h });
   }
   if (S.people.length > 4 && Math.random() < .75) { const a = S.people[S.people.length - 1], b = bestOf(a); if (b) setTimeout(() => meet(a.id, b.id), 2500); }
   if (S.people.length > 8 && Math.random() < .5) { const h = S.people[0], a = S.people.find(q => q.id !== h.id && !metPair(q.id, h.id)); if (a) setTimeout(() => meet(a.id, h.id), 4000); }
@@ -212,6 +217,7 @@ function phone() {
       <p class="sub">No sign-up. Tell us what you're stuck on and what you're good at. We'll point you to the one person here who can help, and every person you help makes your star grow on the big screen. ✦</p>
       <label class="l" for="nm">Your first name</label><input class="t" id="nm" maxlength="24" autocomplete="given-name" placeholder="e.g. Chloe">
       <label class="l" for="bd">What are you building?</label><input class="t" id="bd" maxlength="60" placeholder="e.g. an app for event organizers">
+      <label class="l" for="lk">👕 How will people spot you?</label><input class="t" id="lk" maxlength="60" placeholder="e.g. red cap, black hoodie, table 4">
       <label class="l" for="stOwn">😩 What are you stuck on right now?</label>
       <input class="t" id="stOwn" maxlength="40" placeholder="Type it, e.g. getting my first 100 users">
       <div class="or">or tap one</div><div class="chips sm" id="st">${TOPICS.map(t => `<button class="chip" data-t="${E(t)}">${E(t)}</button>`).join('')}</div>
@@ -235,7 +241,7 @@ function phone() {
       if (!F.helps.includes(same)) toggleHelp(same); hpOwn.value = ''; };
     document.getElementById('hpAdd').onclick = addOwn; hpOwn.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } };
     if (edit) {                                                     // fill in what they said before
-      document.getElementById('nm').value = me.name || ''; document.getElementById('bd').value = me.building || '';
+      document.getElementById('nm').value = me.name || ''; document.getElementById('bd').value = me.building || ''; document.getElementById('lk').value = me.look || '';
       F.stuck = me.stuck || ''; const chip = [...document.querySelectorAll('#st .chip')].find(x => x.dataset.t === F.stuck);
       if (chip) chip.classList.add('on'); else stOwn.value = F.stuck;
       F.helps = []; (me.helps || []).forEach(h => { hpOwn.value = h; addOwn(); });
@@ -244,10 +250,10 @@ function phone() {
     }
     document.getElementById('go').onclick = async e => {
       if (hpOwn.value.trim()) addOwn();
-      const nm = document.getElementById('nm').value.trim(), bd = document.getElementById('bd').value.trim(), er = document.getElementById('er');
-      if (!nm) return er.textContent = 'Add your first name.'; if (!F.stuck) return er.textContent = 'Pick what you are stuck on.'; if (!F.helps.length) return er.textContent = 'Pick at least one thing you can help with.';
+      const nm = document.getElementById('nm').value.trim(), bd = document.getElementById('bd').value.trim(), lk = document.getElementById('lk').value.trim(), er = document.getElementById('er');
+      if (!nm) return er.textContent = 'Add your first name.'; if (!lk) return er.textContent = 'Tell people how to spot you, e.g. what you are wearing.'; if (!F.stuck) return er.textContent = 'Pick what you are stuck on.'; if (!F.helps.length) return er.textContent = 'Pick at least one thing you can help with.';
       e.target.disabled = true; e.target.textContent = 'Lighting up…';
-      const row = { name: nm, building: bd, stuck: F.stuck, helps: F.helps.filter(h => h !== F.stuck).length ? F.helps.filter(h => h !== F.stuck) : F.helps };
+      const row = { name: nm, building: bd, look: lk, stuck: F.stuck, helps: F.helps.filter(h => h !== F.stuck).length ? F.helps.filter(h => h !== F.stuck) : F.helps };
       try { me = edit ? await save(me.id, row) : await join(row); lastCard = '';
         localStorage.setItem('cst-' + ROOM, JSON.stringify(me)); card(); }
       catch (x) { er.textContent = 'That did not go through. Check your connection and try again.'; e.target.disabled = false; e.target.textContent = edit ? 'Save my changes ✦' : 'Light up my star ✦'; }
@@ -262,12 +268,13 @@ function phone() {
         <div style="text-align:right"><div class="code" style="font-size:30px">${rescues(me.id)}</div><div style="font-size:12px;color:var(--mist)">people you've<br>unstuck</div></div></div>
         <div class="more" style="margin-top:12px">Help 3 people and your star goes <b>supernova</b> on the big screen.</div></div>
       ${m ? `<div class="card match"><div class="k">Go find</div><div class="who">${E(m.name)}</div>
+          ${m.look ? `<div class="spot">👀 Look for: <b>${E(m.look)}</b></div>` : ''}
           <div class="why">${E(m.name)}${m.building ? `, building ${E(m.building)},` : ''} ${why(m)}.</div>
           <button class="met ${metPair(me.id, m.id) ? 'done' : ''}" id="met">${metPair(me.id, m.id) ? `Thanked ✓ ${E(m.name)}'s star just grew` : `${E(m.name)} unstuck me ✓`}</button>
           <div class="more" style="margin-top:8px">Tap it once ${E(m.name)} has helped you. Their star grows on the big screen.</div></div>
-          ${ms.length > 1 ? `<div class="more">Also worth meeting: ${ms.slice(1).map(q => `<b>${E(q.name)}</b> (${E(q.stuck)})`).join(', ')}</div>` : ''}`
+          ${ms.length > 1 ? `<div class="more">Also worth meeting: ${ms.slice(1).map(q => `<b>${E(q.name)}</b> (${E(q.stuck)}${q.look ? ', ' + E(q.look) : ''})`).join(', ')}</div>` : ''}`
         : `<div class="card"><div class="wait">Waiting for the right person to join. Keep this open: your match appears here the moment they scan.</div></div>`}
-      <div class="mine"><div><span>Stuck on</span> ${E(me.stuck)}</div><div><span>Can help with</span> ${(me.helps || []).map(E).join(', ')}</div>
+      <div class="mine">${me.look ? `<div><span>People spot you by</span> ${E(me.look)}</div>` : ''}<div><span>Stuck on</span> ${E(me.stuck)}</div><div><span>Can help with</span> ${(me.helps || []).map(E).join(', ')}</div>
         <button class="back" id="edit" type="button">✏️ Edit my answers</button></div>
       <div class="foot">Constellation · built on Supabase · by Out of Office Hour</div></div>`;
     document.getElementById('edit').onclick = () => form(true);
@@ -312,7 +319,7 @@ function screen() {
   function place(p) {                                         // a spot in the sky, away from the QR panel and the counters
     if (pos[p.id]) return pos[p.id];
     let best = null, bd = -1;
-    for (let k = 0; k < 24; k++) { const x = .29 + .45 * hash(p.id + 'x' + k), y = .1 + .74 * hash(p.id + 'y' + k);     // between the left panel and the heroes and feed on the right
+    for (let k = 0; k < 24; k++) { const x = .3 + .38 * hash(p.id + 'x' + k), y = .16 + .66 * hash(p.id + 'y' + k);     // between the left panel and the heroes and feed on the right
       const d = Math.min(1, ...Object.values(pos).map(o => Math.hypot((o.x - x) * 1.6, o.y - y))); if (d > bd) { bd = d; best = { x, y }; } }
     return pos[p.id] = best;
   }
@@ -322,7 +329,7 @@ function screen() {
     S.people.forEach(p => { if (p._edited) { feed(p._edited === 'stuck' ? `✏️ <b>${E(p.name)}</b> is now stuck on <b>${E(p.stuck)}</b>` : `✏️ <b>${E(p.name)}</b> can now help with <b>${(p.helps || []).map(E).join(', ')}</b>`); delete p._edited; } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
-    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v7' : 'connecting… · room "' + E(ROOM) + '"';
+    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v8' : 'connecting… · room "' + E(ROOM) + '"';
     const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
