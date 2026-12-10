@@ -81,6 +81,8 @@
   .mine { margin-top:16px; border:1px dashed var(--line); border-radius:16px; padding:14px; font-size:14.5px; line-height:1.6; color:#E7ECF7; }
   .mine span { color:var(--mist); font-size:12.5px; display:inline-block; min-width:96px; }
   .back { width:100%; height:46px; margin-top:10px; border-radius:14px; border:1.5px solid var(--line); background:transparent; color:#fff; font-weight:700; font-size:15px; }
+  .tip { position:absolute; z-index:5; pointer-events:none; min-width:220px; max-width:320px; background:rgba(11,18,32,.95); border:1px solid rgba(232,200,119,.6); border-radius:16px; padding:12px 14px; font-size:15px; line-height:1.5; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  .tip .n { font-size:19px; font-weight:800; } .tip .lk { color:var(--gold); font-weight:700; margin:4px 0; } .tip .d { color:var(--mist); font-size:13.5px; } .tip .d b { color:#fff; font-weight:600; }
   .hide { display:none !important; }
 </style>
 </head>
@@ -313,7 +315,7 @@ function screen() {
     <div class="side"><div class="k">Constellation · live</div><h2>Get unstuck. Be someone's hero.</h2><p>Scan and tell us what you're stuck on. We point you to the person who can help. Every person you unstick makes your star grow. Three, and you go supernova.</p>
       <div class="qr"><div id="qr"></div><div class="u">Scan to join<br><span style="font-weight:600;color:#5B6577">Out of Office Hour</span></div></div></div>
     <div class="stats"><div><b id="sP">0</b><span>stars in the room</span></div><div><b id="sM">0</b><span>matches found</span></div><div><b id="sG">0</b><span>people unstuck</span></div></div>
-    <div class="feed" id="feed"></div>
+    <div class="feed" id="feed"></div><div class="tip hide" id="tip"></div>
     <div class="heroes" id="heroes"></div>
     <div class="brand"><b>Out of Office Hour</b>built on Supabase${live ? '<br><span id="rt">connecting…</span>' : ' · simulation'}</div>
     <div class="ctl"><button id="f1">+1 test star</button><button id="f5">+5 test stars</button><button id="fs">Full screen</button></div></div>`;
@@ -339,10 +341,24 @@ function screen() {
     S.people.forEach(p => { if (p._edited) { feed(p._edited === 'stuck' ? `✏️ <b>${E(p.name)}</b> is now stuck on <b>${E(p.stuck)}</b>` : `✏️ <b>${E(p.name)}</b> can now help with <b>${(p.helps || []).map(E).join(', ')}</b>`); delete p._edited; } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
-    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v9' : 'connecting… · room "' + E(ROOM) + '"';
+    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '" · v10' : 'connecting… · room "' + E(ROOM) + '"';
     const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
+  let lastP = [];
+  const tip = document.getElementById('tip');
+  function showTip(e) {
+    const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let hit = null, bd = 30; lastP.forEach(s => { const d = Math.hypot(s.x - x, s.y - y); if (d < bd) { bd = d; hit = s; } });
+    if (!hit) { tip.classList.add('hide'); cv.style.cursor = ''; return; }
+    const p = hit.p, n = rescues(p.id); cv.style.cursor = 'pointer';
+    tip.innerHTML = `<div class="n">${E(p.name)}</div>` + (p.look ? `<div class="lk">👀 ${E(p.look)}</div>` : '<div class="d">No outfit given yet</div>') +
+      (p.building ? `<div class="d">Building <b>${E(p.building)}</b></div>` : '') + `<div class="d">Stuck on <b>${E(p.stuck)}</b></div>` +
+      `<div class="d">Can help with <b>${(p.helps || []).map(E).join(', ')}</b></div>` + (n ? `<div class="d">🦸 Unstuck <b>${n}</b> ${n === 1 ? 'person' : 'people'}</div>` : '');
+    tip.classList.remove('hide');
+    const w = tip.offsetWidth, h = tip.offsetHeight; tip.style.left = Math.min(r.width - w - 10, hit.x + 18) + 'px'; tip.style.top = Math.max(10, Math.min(r.height - h - 10, hit.y - h / 2)) + 'px';
+  }
+  cv.addEventListener('mousemove', showTip); cv.addEventListener('click', showTip); cv.addEventListener('mouseleave', () => tip.classList.add('hide'));
   function frame(now) {
     requestAnimationFrame(frame);                                   // keep the sky moving even if one frame hits a problem
     S.people.forEach(p => { if (!born[p.id]) born[p.id] = now; });
@@ -355,7 +371,7 @@ function screen() {
     dust.forEach(d => { cx.globalAlpha = .25 + .35 * Math.sin(now / 900 + d.p) ** 2; cx.fillStyle = '#DDE6FF'; cx.beginPath(); cx.arc(d.x * W, d.y * H, d.r, 0, 6.29); cx.fill(); });
     cx.globalAlpha = 1;
     const P = S.people.map(p => { const o = place(p), dr = Math.sin(now / 2600 + hash(p.id) * 6) * 5; return { p, x: o.x * W + dr, y: o.y * H + Math.cos(now / 3100 + hash(p.id) * 6) * 5, age: (now - born[p.id]) / 1000 }; });
-    const at = {}; P.forEach(s => at[s.p.id] = s);
+    const at = {}; P.forEach(s => at[s.p.id] = s); lastP = P;
     let matches = 0; const drawn = new Set();
     S.meets.forEach(m => { const A = at[m.a], B = at[m.b]; if (!A || !B) return; const key = [m.a, m.b].sort().join(); if (drawn.has(key)) return; drawn.add(key);
       cx.save(); cx.strokeStyle = '#E8C877'; cx.lineWidth = 3; cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(B.x, B.y); cx.stroke(); cx.restore(); });
