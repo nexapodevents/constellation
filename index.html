@@ -100,7 +100,7 @@ const E = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;
 const app = document.getElementById('app');
 
 // ---------- the room: everyone who joined, and who has met ----------
-const S = { people: [], meets: [], listeners: [] };
+const S = { people: [], meets: [], listeners: [], rt: '' };
 let ver = 0, bestVer = -1, BEST = new Map();
 let emitQ = false;
 const emit = () => { ver++; if (emitQ) return; emitQ = true; requestAnimationFrame(() => { emitQ = false; S.listeners.forEach(f => f()); }); };
@@ -159,7 +159,12 @@ async function connect() {
   sb.channel('room-' + ROOM)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'people', filter: 'room=eq.' + ROOM }, e => addPerson(e.new))
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'meets', filter: 'room=eq.' + ROOM }, e => addMeet(e.new))
-    .subscribe();
+    .subscribe(st => { S.rt = st; emit(); });
+  // safety net: also check the database every 3 seconds, so nobody is missed if the venue Wi-Fi drops the live connection
+  setInterval(async () => {
+    const [p2, m2] = await Promise.all([sb.from('people').select('*').eq('room', ROOM).order('created_at'), sb.from('meets').select('*').eq('room', ROOM)]);
+    (p2.data || []).forEach(addPerson); (m2.data || []).forEach(addMeet);
+  }, 3000);
 }
 async function join(row) {
   row.room = ROOM;
@@ -268,7 +273,7 @@ function screen() {
     <div class="stats"><div><b id="sP">0</b><span>stars in the room</span></div><div><b id="sM">0</b><span>matches found</span></div><div><b id="sG">0</b><span>people unstuck</span></div></div>
     <div class="feed" id="feed"></div>
     <div class="heroes" id="heroes"></div>
-    <div class="brand"><b>Out of Office Hour</b>built on Supabase${live ? '' : ' · simulation'}</div>
+    <div class="brand"><b>Out of Office Hour</b>built on Supabase${live ? '<br><span id="rt">connecting…</span>' : ' · simulation'}</div>
     <div class="ctl"><button id="f1">+1 test star</button><button id="f5">+5 test stars</button><button id="fs">Full screen</button></div></div>`;
   if (window.QRCode) new QRCode(document.getElementById('qr'), { text: joinUrl, width: 512, height: 512, colorDark: '#0B1220', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
   document.getElementById('f1').onclick = () => addFake(1); document.getElementById('f5').onclick = () => addFake(5);
@@ -291,6 +296,7 @@ function screen() {
     S.people.forEach(p => { if (!born[p.id]) { born[p.id] = performance.now(); place(p); if (seen.size) feed(`✦ <b>${E(p.name)}</b> joined${p.building ? ', building ' + E(p.building) : ''}`); seen.add(p.id); } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
+    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live' : 'connecting…';
     const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
