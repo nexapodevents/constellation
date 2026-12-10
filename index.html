@@ -297,7 +297,7 @@ function screen() {
   }
   function feed(t) { const f = document.getElementById('feed'), d = document.createElement('div'); d.innerHTML = t; f.appendChild(d); while (f.children.length > 4) f.firstChild.remove(); }
   S.listeners.push(() => {
-    S.people.forEach(p => { if (!born[p.id]) { born[p.id] = performance.now(); place(p); if (seen.size) feed(`✦ <b>${E(p.name)}</b> joined${p.building ? ', building ' + E(p.building) : ''}`); seen.add(p.id); } });
+    S.people.forEach(p => { if (!seen.has(p.id)) { if (!born[p.id]) born[p.id] = performance.now(); place(p); if (seen.size) feed(`✦ <b>${E(p.name)}</b> joined${p.building ? ', building ' + E(p.building) : ''}`); seen.add(p.id); } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
     const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '"' : 'connecting… · room "' + E(ROOM) + '"';
@@ -305,6 +305,9 @@ function screen() {
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
   function frame(now) {
+    requestAnimationFrame(frame);                                   // keep the sky moving even if one frame hits a problem
+    S.people.forEach(p => { if (!born[p.id]) born[p.id] = now; });
+    document.getElementById('sP').textContent = S.people.length; document.getElementById('sG').textContent = S.meets.length;
     cx.clearRect(0, 0, W, H);
     const g = cx.createRadialGradient(W * .85, 0, 0, W * .85, 0, W * .8); g.addColorStop(0, 'rgba(30,58,138,.55)'); g.addColorStop(1, 'rgba(7,11,22,0)'); cx.fillStyle = g; cx.fillRect(0, 0, W, H);
     dust.forEach(d => { cx.globalAlpha = .25 + .35 * Math.sin(now / 900 + d.p) ** 2; cx.fillStyle = '#DDE6FF'; cx.beginPath(); cx.arc(d.x * W, d.y * H, d.r, 0, 6.29); cx.fill(); });
@@ -328,7 +331,7 @@ function screen() {
       cx.fillStyle = gl; cx.beginPath(); cx.arc(s.x, s.y, (26 + n * 8) * pop, 0, 6.29); cx.fill();
       cx.fillStyle = col; cx.beginPath(); cx.arc(s.x, s.y, r * pop, 0, 6.29); cx.fill();
       cx.globalAlpha = Math.min(1, s.age); cx.fillStyle = '#fff'; cx.font = `700 ${Math.max(13, W / 105)}px Inter,system-ui,sans-serif`; cx.textAlign = 'center'; cx.fillText(s.p.name, s.x, s.y - 16);
-      cx.fillStyle = 'rgba(185,194,214,.85)'; cx.font = `500 ${Math.max(11, W / 150)}px Inter,system-ui,sans-serif`; cx.fillText('stuck on ' + (s.p.stuck.length > 26 ? s.p.stuck.slice(0, 25) + '…' : s.p.stuck), s.x, s.y + 26); cx.globalAlpha = 1;
+      cx.fillStyle = 'rgba(185,194,214,.85)'; cx.font = `500 ${Math.max(11, W / 150)}px Inter,system-ui,sans-serif`; cx.fillText('stuck on ' + (String(s.p.stuck || '').length > 26 ? String(s.p.stuck).slice(0, 25) + '…' : String(s.p.stuck || '')), s.x, s.y + 26); cx.globalAlpha = 1;
     });
     for (let i = comets.length - 1; i >= 0; i--) {                  // a shooting star from the person unstuck to their hero, then a burst
       const c = comets[i], A = at[c.a], B = at[c.b], u = (now - c.t0) / 1400; if (!A || !B || u > 1.6) { comets.splice(i, 1); continue; }
@@ -337,8 +340,7 @@ function screen() {
         cx.globalAlpha = 1; cx.fillStyle = '#fff'; cx.beginPath(); cx.arc(x, y, 6, 0, 6.29); cx.fill(); }
       else { const w = u - 1; cx.globalAlpha = Math.max(0, 1 - w / .6); cx.strokeStyle = '#E8C877'; cx.lineWidth = 3; cx.beginPath(); cx.arc(B.x, B.y, 12 + w * 160, 0, 6.29); cx.stroke(); cx.globalAlpha = 1; }
     }
-    document.getElementById('sP').textContent = S.people.length; document.getElementById('sM').textContent = matches; document.getElementById('sG').textContent = S.meets.length;
-    requestAnimationFrame(frame);
+    document.getElementById('sM').textContent = matches;
   }
   requestAnimationFrame(frame);
   if (!live) { let n = 0; const t = setInterval(() => { addFake(1); if (++n >= 14) clearInterval(t); }, 1600); }   // simulation: the sky fills up by itself
