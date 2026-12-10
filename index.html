@@ -261,14 +261,18 @@ function phone() {
   let lastCard = '';
   S.listeners.push(() => { if (me && byId(me.id)) { const m = matchesFor(me), sig = m.map(q => q.id + (metPair(me.id, q.id) ? '1' : '0')).join() + '|' + rescues(me.id) + '|' + S.people.findIndex(p => p.id === me.id);
       if (sig !== lastCard) { lastCard = sig; card(); } } else paintHere(); });
-  if (me) { if (!live) addPerson(me); card(); } else form();
+  // a phone that joined before (or in practice mode) but isn't in this room's database yet: add it for real, so it shows on the big screen
+  if (me && live && !byId(me.id)) { const old = me; me = null; form();
+    join({ name: old.name, building: old.building || '', stuck: old.stuck, helps: old.helps || [] })
+      .then(p => { me = p; localStorage.setItem('cst-' + ROOM, JSON.stringify(me)); card(); }).catch(() => { try { localStorage.removeItem('cst-' + ROOM); } catch (e) {} }); }
+  else if (me) { if (!live) addPerson(me); card(); } else form();
 }
 
 // ======================= the big screen =======================
 function screen() {
   const joinUrl = location.origin + location.pathname + (ROOM !== 'demo' ? '?r=' + encodeURIComponent(ROOM) : '') + (SIM ? (ROOM !== 'demo' ? '&' : '?') + 'sim' : '');
   app.innerHTML = `<div class="scr"><canvas id="cv"></canvas>
-    <div class="side"><div class="k">Constellation · live</div><h2>Get unstuck. Be someone's hero.</h2><p>Scan and tap three answers. We point you to the person who can help. Every person you unstick makes your star grow. Three, and you go supernova.</p>
+    <div class="side"><div class="k">Constellation · live</div><h2>Get unstuck. Be someone's hero.</h2><p>Scan and tell us what you're stuck on. We point you to the person who can help. Every person you unstick makes your star grow. Three, and you go supernova.</p>
       <div class="qr"><div id="qr"></div><div class="u">Scan to join<br><span style="font-weight:600;color:#5B6577">Out of Office Hour</span></div></div></div>
     <div class="stats"><div><b id="sP">0</b><span>stars in the room</span></div><div><b id="sM">0</b><span>matches found</span></div><div><b id="sG">0</b><span>people unstuck</span></div></div>
     <div class="feed" id="feed"></div>
@@ -296,7 +300,7 @@ function screen() {
     S.people.forEach(p => { if (!born[p.id]) { born[p.id] = performance.now(); place(p); if (seen.size) feed(`✦ <b>${E(p.name)}</b> joined${p.building ? ', building ' + E(p.building) : ''}`); seen.add(p.id); } });
     S.meets.slice(feedSeen).forEach(m => { const a = byId(m.a), b = byId(m.b); if (a && b) { feed(`🦸 <b>${E(b.name)}</b> unstuck <b>${E(a.name)}</b> · ${E(a.stuck)}`);
         comets.push({ a: m.a, b: m.b, t0: performance.now() }); if (rescues(b.id) === 3) feed(`💥 <b>${E(b.name)}</b> just went supernova`); } }); feedSeen = S.meets.length;
-    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live' : 'connecting…';
+    const rt = document.getElementById('rt'); if (rt) rt.innerHTML = S.rt === 'SUBSCRIBED' ? '<span style="color:#3DDC97">●</span> live · room "' + E(ROOM) + '"' : 'connecting… · room "' + E(ROOM) + '"';
     const top = S.people.map(p => ({ p, n: rescues(p.id) })).filter(x => x.n > 0).sort((x, y) => y.n - x.n).slice(0, 3);
     document.getElementById('heroes').innerHTML = top.length ? '<div class="h">HEROES OF THE ROOM</div>' + top.map((x, i) => `<div class="r"><i>${['🥇', '🥈', '🥉'][i]}</i>${E(x.p.name)}<b>${x.n}</b></div>`).join('') : '';
   });
